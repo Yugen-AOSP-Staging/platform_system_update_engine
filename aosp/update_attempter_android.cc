@@ -16,13 +16,17 @@
 
 #include "update_engine/aosp/update_attempter_android.h"
 
+#include <unistd.h>
+
 #include <algorithm>
 #include <chrono>
+#include <initializer_list>
 #include <iterator>
 #include <map>
 #include <memory>
 #include <ostream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -162,6 +166,11 @@ std::string GetCurrentBuildVersion() {
   return android::base::GetProperty("ro.build.fingerprint", "");
 }
 
+bool ApplyProfiles(std::initializer_list<std::string_view> profiles) {
+  return SetProcessProfiles(getuid(), getpid(), profiles) ||
+         SetTaskProfiles(0, profiles);
+}
+
 }  // namespace
 
 UpdateAttempterAndroid::UpdateAttempterAndroid(
@@ -182,7 +191,7 @@ UpdateAttempterAndroid::UpdateAttempterAndroid(
   metrics_reporter_ = metrics::CreateMetricsReporter(
       boot_control_->GetDynamicPartitionControl(), &install_plan_);
   network_selector_ = network::CreateNetworkSelector();
-  SetTaskProfiles(0, {"OtaProfiles"});
+  ApplyProfiles({"OtaProfiles"});
 }
 
 UpdateAttempterAndroid::~UpdateAttempterAndroid() {
@@ -736,11 +745,9 @@ bool UpdateAttempterAndroid::SetPerformanceMode(bool enable,
 
   if (performance_mode_ == enable)
     return true;
-  bool ret;
-  if (enable)
-    ret = SetTaskProfiles(0, {"ProcessCapacityMax", "HighIoPriority", "MaxPerformance"});
-  else
-    ret = SetTaskProfiles(0, {"OtaProfiles"});
+  bool ret = enable ? ApplyProfiles({"ProcessCapacityMax", "HighIoPriority",
+                                     "MaxPerformance"})
+                    : ApplyProfiles({"OtaProfiles"});
   if (!ret)
     return LogAndSetGenericError(error, __LINE__, __FILE__, "Could not change profiles");
   performance_mode_ = enable;
@@ -905,6 +912,13 @@ void UpdateAttempterAndroid::TerminateUpdateAndNotify(ErrorCode error_code) {
   if (status_ == UpdateStatus::IDLE) {
     LOG(ERROR) << "No ongoing update, but TerminatedUpdate() called.";
     return;
+  }
+
+  if (performance_mode_) {
+    Error error;
+    if (!SetPerformanceMode(false, &error)) {
+      LOG(WARNING) << "Failed to restore OTA profiles: " << error.message;
+    }
   }
 
   boot_control_->GetDynamicPartitionControl()->Cleanup();

@@ -31,7 +31,7 @@ using std::string;
 
 namespace {
 
-size_t kReadBufferSize = 16 * 1024;
+constexpr size_t kReadBufferSize = 256 * 1024;
 
 }  // namespace
 

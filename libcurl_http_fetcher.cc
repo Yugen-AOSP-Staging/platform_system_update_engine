@@ -53,6 +53,7 @@ namespace chromeos_update_engine {
 namespace {
 
 const int kNoNetworkRetrySeconds = 10;
+constexpr long kCurlReceiveBufferSize = 256 * 1024;
 
 // libcurl's CURLOPT_SOCKOPTFUNCTION callback function. Called after the socket
 // is created but before it is connected. This callback tags the created socket
@@ -240,6 +241,10 @@ void LibcurlHttpFetcher::ResumeTransfer(const string& url) {
   CHECK_EQ(curl_easy_setopt(
                curl_handle_, CURLOPT_CONNECTTIMEOUT, connect_timeout_seconds_),
            CURLE_OK);
+  CHECK_EQ(curl_easy_setopt(
+               curl_handle_, CURLOPT_BUFFERSIZE, kCurlReceiveBufferSize),
+           CURLE_OK);
+  CHECK_EQ(curl_easy_setopt(curl_handle_, CURLOPT_TCP_KEEPALIVE, 1L), CURLE_OK);
 
   // By default, libcurl doesn't follow redirections. Allow up to
   // |kDownloadMaxRedirects| redirections.
